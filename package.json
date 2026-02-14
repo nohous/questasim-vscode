@@ -1,0 +1,181 @@
+{
+  "name": "questa-vscode",
+  "displayName": "QuestaSim Debugger",
+  "description": "SystemVerilog debugging with QuestaSim via DAP",
+  "version": "0.1.0",
+  "publisher": "nohous",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Debuggers"
+  ],
+  "activationEvents": [
+    "onDebugResolve:questasim",
+    "onDebugDynamicConfigurations:questasim"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "breakpoints": [
+      { "language": "systemverilog" },
+      { "language": "verilog" },
+      { "language": "vhdl" }
+    ],
+    "languages": [
+      {
+        "id": "systemverilog",
+        "aliases": ["SystemVerilog", "systemverilog"],
+        "extensions": [".sv", ".svh"]
+      },
+      {
+        "id": "verilog",
+        "aliases": ["Verilog", "verilog"],
+        "extensions": [".v", ".vh"]
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "questasim",
+        "languages": [
+          "systemverilog",
+          "verilog",
+          "vhdl"
+        ],
+        "label": "QuestaSim Debug",
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "toplevel"
+            ],
+            "properties": {
+              "toplevel": {
+                "type": "string",
+                "description": "Top-level module name for simulation"
+              },
+              "workDir": {
+                "type": "string",
+                "description": "Working directory for compilation and simulation",
+                "default": "${workspaceFolder}"
+              },
+              "vsimPath": {
+                "type": "string",
+                "description": "Path to vsim executable (defaults to PATH lookup)",
+                "default": "vsim"
+              },
+              "vsimArgs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Additional arguments passed to vsim",
+                "default": [
+                  "-voptargs=+acc"
+                ]
+              },
+              "compileCommands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Shell commands to compile the design before launch",
+                "default": []
+              },
+              "port": {
+                "type": "number",
+                "description": "TCP port for Tcl bridge communication",
+                "default": 5100
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause simulation at time 0",
+                "default": true
+              },
+              "doFileBeforeRun": {
+                "type": "string",
+                "description": "Optional .do file to source before starting simulation"
+              },
+              "timeoutMs": {
+                "type": "number",
+                "description": "Connection timeout in milliseconds",
+                "default": 10000
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "Hostname of QuestaSim instance",
+                "default": "localhost"
+              },
+              "port": {
+                "type": "number",
+                "description": "TCP port of Tcl bridge",
+                "default": 5100
+              },
+              "timeoutMs": {
+                "type": "number",
+                "description": "Connection timeout in milliseconds",
+                "default": 5000
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "questasim",
+            "request": "launch",
+            "name": "Debug SystemVerilog",
+            "toplevel": "tb_top",
+            "stopOnEntry": true
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "QuestaSim: Launch",
+            "description": "Launch QuestaSim and debug SystemVerilog",
+            "body": {
+              "type": "questasim",
+              "request": "launch",
+              "name": "Debug ${1:tb_top}",
+              "toplevel": "${1:tb_top}",
+              "stopOnEntry": true
+            }
+          },
+          {
+            "label": "QuestaSim: Attach",
+            "description": "Attach to a running QuestaSim instance",
+            "body": {
+              "type": "questasim",
+              "request": "attach",
+              "name": "Attach to QuestaSim",
+              "host": "localhost",
+              "port": 5100
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "npm run check-types && node esbuild.js",
+    "check-types": "tsc --noEmit",
+    "watch": "npm-run-all -p watch:*",
+    "watch:esbuild": "node esbuild.js --watch",
+    "watch:tsc": "tsc --noEmit --watch --preserveWatchOutput",
+    "package": "npm run check-types && node esbuild.js --production",
+    "vscode:prepublish": "npm run package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.100.0",
+    "esbuild": "^0.25.0",
+    "npm-run-all": "^4.1.5",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@vscode/debugadapter": "^1.68.0",
+    "@vscode/debugprotocol": "^1.68.0"
+  }
+}

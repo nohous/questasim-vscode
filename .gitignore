@@ -1,0 +1,9 @@
+node_modules/
+out/
+dist/
+*.vsix
+.vscode-test/
+transcript
+test/fixtures/work/
+test/fixtures/transcript
+test/fixtures/.vscode/
