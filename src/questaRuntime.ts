@@ -264,6 +264,15 @@ export class QuestaRuntime extends EventEmitter {
     return String(resp.body.result ?? "");
   }
 
+  async getToplevel(): Promise<string> {
+    const resp = await this.protocol.sendRequest("get_toplevel", {});
+    if (resp.success && resp.body.toplevel) {
+      const instances = parseTclList(String(resp.body.toplevel));
+      if (instances.length > 0) return instances[0];
+    }
+    return "/";
+  }
+
   async getStatus(): Promise<{ state: string; time: string }> {
     const resp = await this.protocol.sendRequest("get_status", {});
     return {

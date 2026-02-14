@@ -131,6 +131,7 @@ namespace eval ::qbridge {
                 find_signals      { set result [cmd_find_signals $a] }
                 evaluate          { set result [cmd_evaluate $a] }
                 get_status        { set result [cmd_get_status] }
+                get_toplevel      { set result [cmd_get_toplevel] }
                 disconnect        { set result [cmd_disconnect] }
                 default           { error "unknown command: $cmd" }
             }
@@ -207,13 +208,37 @@ namespace eval ::qbridge {
         variable last_stop_module
 
         set frames {}
-        if {$last_stop_file ne ""} {
+
+        # Try `where` for real call stack (task/function calls)
+        if {![catch {set w [where]}]} {
+            foreach wline [split $w "\n"] {
+                set wline [string trim $wline "# \t\r"]
+                if {$wline eq ""} continue
+                # Skip directory/project info lines
+                if {[string match "Current directory*" $wline]} continue
+                if {[string match "Project is*" $wline]} continue
+                # Try common QuestaSim stack frame patterns
+                if {[regexp {(\S+)\s+at\s+(\S+)\s+line\s+(\d+)} $wline -> nm f l]} {
+                    set f [file normalize [file join [pwd] $f]]
+                    lappend frames [dict create \
+                        index [llength $frames] name $nm file $f line $l]
+                } elseif {[regexp {(\S+)\s+File:\s+(\S+)\s+Line:\s+(\d+)} $wline -> nm f l]} {
+                    set f [file normalize [file join [pwd] $f]]
+                    lappend frames [dict create \
+                        index [llength $frames] name $nm file $f line $l]
+                }
+            }
+        }
+
+        # Fall back to transcript-based stop location
+        if {[llength $frames] == 0 && $last_stop_file ne ""} {
             set name $last_stop_module
-            if {$name eq ""} { set name $last_stop_file }
+            if {$name eq ""} { set name [file tail $last_stop_file] }
             lappend frames [dict create \
                 index 0 name $name \
                 file $last_stop_file line $last_stop_line]
         }
+
         return [dict create frames $frames]
     }
 
@@ -277,6 +302,12 @@ namespace eval ::qbridge {
         set time ""
         catch {set time [now]}
         return [dict create state $state time $time]
+    }
+
+    proc cmd_get_toplevel {} {
+        set top {}
+        catch {set top [find instances /*]}
+        return [dict create toplevel $top]
     }
 
     proc cmd_disconnect {} {

@@ -106,6 +106,7 @@ export class QuestaDebugSession extends DebugSession {
 
     try {
       await this.runtime.launch(config);
+      this.currentTopInstance = await this.runtime.getToplevel();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.sendErrorResponse(response, 1, msg);
@@ -129,6 +130,7 @@ export class QuestaDebugSession extends DebugSession {
 
     try {
       await this.runtime.attach(config);
+      this.currentTopInstance = await this.runtime.getToplevel();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.sendErrorResponse(response, 1, msg);
@@ -229,17 +231,6 @@ export class QuestaDebugSession extends DebugSession {
           line: this.lastStopLine,
         },
       ];
-    }
-
-    // Remember the top instance for scopes — use module path for signal lookup
-    if (frames.length > 0 && frames[0].name) {
-      // If name looks like a module (e.g. "tb_top"), form QuestaSim path
-      const name = frames[0].name;
-      if (!name.startsWith("/")) {
-        this.currentTopInstance = `/${name}`;
-      } else {
-        this.currentTopInstance = name;
-      }
     }
 
     const stackFrames: StackFrame[] = frames.map((f) => {
