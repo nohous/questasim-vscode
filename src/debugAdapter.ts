@@ -106,11 +106,16 @@ export class QuestaDebugSession extends DebugSession {
 
     try {
       await this.runtime.launch(config);
-      this.currentTopInstance = await this.runtime.getToplevel();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.sendErrorResponse(response, 1, msg);
       return;
+    }
+
+    try {
+      this.currentTopInstance = await this.runtime.getToplevel();
+    } catch {
+      // Non-fatal — fall back to root
     }
 
     this.sendResponse(response);
@@ -130,11 +135,16 @@ export class QuestaDebugSession extends DebugSession {
 
     try {
       await this.runtime.attach(config);
-      this.currentTopInstance = await this.runtime.getToplevel();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.sendErrorResponse(response, 1, msg);
       return;
+    }
+
+    try {
+      this.currentTopInstance = await this.runtime.getToplevel();
+    } catch {
+      // Non-fatal — fall back to root
     }
 
     this.sendResponse(response);

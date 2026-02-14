@@ -3,6 +3,10 @@ out/**
 node_modules/**
 .vscode/**
 .vscode-test/**
+.claude/**
+test/**
+tcl/test_*.tcl
+transcript
 tsconfig.json
 esbuild.js
 .gitignore

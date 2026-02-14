@@ -148,7 +148,7 @@ namespace eval ::qbridge {
     # ---------------------------------------------------------------
 
     proc cmd_set_breakpoint {a} {
-        set file [dict get $a file]
+        set file [file tail [dict get $a file]]
         set line [dict get $a line]
         if {[catch {bp $file $line} err]} {
             return [dict create verified 0 line $line error $err]
@@ -157,7 +157,7 @@ namespace eval ::qbridge {
     }
 
     proc cmd_remove_breakpoint {a} {
-        catch {bd [dict get $a file] [dict get $a line]}
+        catch {bd [file tail [dict get $a file]] [dict get $a line]}
         return {}
     }
 
@@ -246,26 +246,60 @@ namespace eval ::qbridge {
         set path [dict get $a path]
         set vars {}
 
-        if {![catch {set signals [find signals $path/*]}]} {
-            foreach sig $signals {
-                set short [lindex [split $sig /] end]
-                set val ""
-                catch {set val [examine $sig]}
-                set ti [get_type_info $sig]
-                lappend vars [dict create \
-                    name $short value $val \
-                    type [dict get $ti type] \
-                    hasChildren [dict get $ti compound] \
-                    path $sig]
+        # Check if path is a class object — expand members via describe
+        set is_class 0
+        if {![catch {set desc [describe $path]}]} {
+            if {[regexp {^\s*class\s} $desc]} {
+                set is_class 1
             }
         }
 
-        if {![catch {set instances [find instances $path/*]}]} {
-            foreach inst $instances {
-                set short [lindex [split $inst /] end]
+        if {$is_class} {
+            # Parse class members from describe output
+            foreach {mname mtype} [parse_class_members $desc] {
+                set mpath "$path.$mname"
+                set val ""
+                catch {set val [examine $mpath]}
+                set child 0
+                catch {
+                    set mdesc [describe $mpath]
+                    if {[regexp {^\s*class\s} $mdesc]} {
+                        set child 1
+                    }
+                }
                 lappend vars [dict create \
-                    name $short value "(instance)" \
-                    type module hasChildren 1 path $inst]
+                    name $mname value $val \
+                    type $mtype hasChildren $child \
+                    path $mpath]
+            }
+        } else {
+            # Module/instance scope — examine -name finds signals + class objects
+            if {![catch {set result [examine -name $path/*]}]} {
+                foreach pair $result {
+                    set vpath [lindex $pair 0]
+                    set val [lindex $pair 1]
+                    set short [lindex [split $vpath /] end]
+                    set ti [get_type_info $vpath]
+                    # For class objects, show type name instead of raw dump
+                    if {[dict get $ti compound]} {
+                        set val "([dict get $ti type])"
+                    }
+                    lappend vars [dict create \
+                        name $short value $val \
+                        type [dict get $ti type] \
+                        hasChildren [dict get $ti compound] \
+                        path $vpath]
+                }
+            }
+
+            # Also find sub-instances
+            if {![catch {set instances [find instances $path/*]}]} {
+                foreach inst $instances {
+                    set short [lindex [split $inst /] end]
+                    lappend vars [dict create \
+                        name $short value "(instance)" \
+                        type module hasChildren 1 path $inst]
+                }
             }
         }
 
@@ -306,7 +340,16 @@ namespace eval ::qbridge {
 
     proc cmd_get_toplevel {} {
         set top {}
-        catch {set top [find instances /*]}
+        if {![catch {set insts [find instances /*]}]} {
+            foreach inst $insts {
+                set path [lindex $inst 0]
+                # Skip system/internal instances
+                if {[string match "*#*" $path]} continue
+                if {$path eq "/std"} continue
+                if {[string match "*_sv_unit" $path]} continue
+                lappend top $path
+            }
+        }
         return [dict create toplevel $top]
     }
 
@@ -325,20 +368,41 @@ namespace eval ::qbridge {
         if {[catch {set desc [describe $path]}]} {
             return [dict create type $type compound $compound]
         }
-        # QuestaSim describe output examples:
-        #   "Register [7:0]"   → type Register, bits [7:0]
-        #   "Register"         → type Register, scalar
-        #   "Net [3:0]"        → type Net, bits [3:0]
         set desc [string trim $desc]
+        # Class object: "class /pkg::ClassName ..."
+        if {[regexp {^class\s+(\S+)} $desc -> classname]} {
+            # Strip package prefix for display
+            set type [lindex [split $classname ::] end]
+            return [dict create type $type compound 1]
+        }
+        # Signal: "Register [7:0]", "Register", "Net [3:0]", "int"
         if {[regexp {^(\S+)\s+\[(\d+):(\d+)\]} $desc -> t hi lo]} {
             set type "$t\[$hi:$lo\]"
         } elseif {[regexp {^(\S+)} $desc -> t]} {
             set type $t
         }
-        if {[regexp -nocase {(struct|union|array|class|interface|record)} $desc]} {
+        if {[regexp -nocase {(struct|union|array|interface|record)} $desc]} {
             set compound 1
         }
         return [dict create type $type compound $compound]
+    }
+
+    # Parse class member declarations from describe output.
+    # Returns flat list: name1 type1 name2 type2 ...
+    proc parse_class_members {desc} {
+        set members {}
+        foreach line [split $desc "\n"] {
+            set line [string trim $line "# \t\r"]
+            if {$line eq ""} continue
+            if {[regexp {^class\s} $line]} continue
+            if {$line eq "endclass"} continue
+            if {[regexp {^(function|task)\s} $line]} continue
+            # "int id;" or "packed bit[7:0] data;" or "string name;"
+            if {[regexp {^(.+?)\s+(\w+)\s*;} $line -> mtype mname]} {
+                lappend members $mname $mtype
+            }
+        }
+        return $members
     }
 
     # Read the last ~2KB of the transcript file and parse for stop location.
